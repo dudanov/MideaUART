@@ -1,8 +1,16 @@
 #include "Appliance/AirConditioner/StatusData.h"
+#include "Helpers/Log.h"
+#include <cmath>
 
 namespace dudanov {
 namespace midea {
 namespace ac {
+
+static const char *TAG = "StatusData";
+
+// Target temperature range supported by the protocol (Celsius, 0.5 steps)
+static const float MIN_TARGET_TEMP = 16.0F;
+static const float MAX_TARGET_TEMP = 30.0F;
 
 float StatusData::getTargetTemp() const {
   uint8_t tmp = this->m_getValue(2, 15) + 16;
@@ -16,6 +24,15 @@ float StatusData::getTargetTemp() const {
 }
 
 void StatusData::setTargetTemp(float temp) {
+  if (!std::isfinite(temp)) {
+    LOG_W(TAG, "Ignoring non-finite target temperature.");
+    return;
+  }
+  if (temp < MIN_TARGET_TEMP || temp > MAX_TARGET_TEMP) {
+    const float clamped = (temp < MIN_TARGET_TEMP) ? MIN_TARGET_TEMP : MAX_TARGET_TEMP;
+    LOG_W(TAG, "Target temperature %.1f out of range. Clamped to %.1f.", temp, clamped);
+    temp = clamped;
+  }
   uint8_t tmp = static_cast<uint8_t>(temp * 4.0F) + 1;
   uint8_t integer = tmp / 4;
   this->m_setValue(18, integer - 12, 31);
@@ -98,7 +115,14 @@ void StatusData::setPreset(Preset preset) {
 
 static uint8_t bcd2u8(uint8_t bcd) { return 10 * (bcd >> 4) + (bcd & 15); }
 
+bool StatusData::hasPowerUsage() const {
+  // Power usage is BCD in bytes 16..18. The last byte of the data is the CRC.
+  return this->m_data.size() >= 20 && this->hasPowerInfo();
+}
+
 float StatusData::getPowerUsage() const {
+  if (!this->hasPowerUsage())
+    return 0.0F;
   uint32_t power = 0;
   const uint8_t *ptr = this->m_data.data() + 18;
   for (uint32_t weight = 1;; weight *= 100, --ptr) {

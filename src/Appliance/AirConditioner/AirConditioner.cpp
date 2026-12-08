@@ -38,9 +38,25 @@ static bool checkConstraints(const Mode &mode, const Preset &preset) {
   }
 }
 
+template<typename T>
+static void mergeOptional(Optional<T> &dst, const Optional<T> &src) {
+  if (src.hasValue())
+    dst = src;
+}
+
 void AirConditioner::control(const Control &control) {
-  if (this->m_sendControl)
+  if (this->m_sendControl) {
+    // A SET_STATUS request is in flight: defer this control until it completes.
+    // Newer field values override older pending ones.
+    mergeOptional(this->m_pendingControl.targetTemp, control.targetTemp);
+    mergeOptional(this->m_pendingControl.mode, control.mode);
+    mergeOptional(this->m_pendingControl.preset, control.preset);
+    mergeOptional(this->m_pendingControl.fanMode, control.fanMode);
+    mergeOptional(this->m_pendingControl.swingMode, control.swingMode);
+    this->m_hasPendingControl = true;
+    LOG_D(TAG, "SET_STATUS(0x40) request in progress. Control deferred...");
     return;
+  }
   StatusData status = this->m_status;
   Mode mode = this->m_mode;
   Preset preset = this->m_preset;
@@ -109,13 +125,25 @@ void AirConditioner::m_setStatus(StatusData status) {
     // onSuccess
     [this]() {
       this->m_sendControl = false;
+      this->m_processPendingControl();
     },
     // onError
     [this]() {
       LOG_W(TAG, "SET_STATUS(0x40) request failed...");
       this->m_sendControl = false;
+      this->m_processPendingControl();
     }
   );
+}
+
+void AirConditioner::m_processPendingControl() {
+  if (!this->m_hasPendingControl)
+    return;
+  const Control control = std::move(this->m_pendingControl);
+  this->m_pendingControl = Control{};
+  this->m_hasPendingControl = false;
+  LOG_D(TAG, "Applying deferred control...");
+  this->control(control);
 }
 
 void AirConditioner::setPowerState(bool state) {
@@ -133,7 +161,7 @@ void AirConditioner::m_getPowerUsage() {
     // onData
     [this](FrameData data) -> ResponseStatus {
       const auto status = data.to<StatusData>();
-      if (!status.hasPowerInfo())
+      if (!status.hasPowerUsage())
         return ResponseStatus::RESPONSE_WRONG;
       if (this->m_powerUsage != status.getPowerUsage()) {
         this->m_powerUsage = status.getPowerUsage();
@@ -199,11 +227,15 @@ void setProperty(T &property, const T &value, bool &update) {
 }
 
 ResponseStatus AirConditioner::m_readStatus(FrameData data) {
-  if (!data.hasStatus())
+  if (data.size() == 0 || !data.hasStatus())
     return ResponseStatus::RESPONSE_WRONG;
+  StatusData newStatus = data.to<StatusData>();
+  const uint8_t rxSize = newStatus.size();
+  if (newStatus.padStatusFields())
+    LOG_D(TAG, "Short status frame (%u bytes). Missing fields read as zero.", rxSize);
+  (void) rxSize;
   LOG_D(TAG, "New status data received. Parsing...");
   bool hasUpdate = false;
-  const StatusData newStatus = data.to<StatusData>();
   this->m_status.copyStatus(newStatus);
   if (this->m_mode != newStatus.getMode()) {
     hasUpdate = true;

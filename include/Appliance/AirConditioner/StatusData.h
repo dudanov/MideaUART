@@ -71,8 +71,21 @@ class StatusData : public FrameData {
                             0x00, 0x00, 0x00, 0x00}) {}
   StatusData(const FrameData &data) : FrameData(data) {}
 
+  // Minimum size of a received status frame: getters read up to byte 21, plus the trailing CRC byte.
+  static const uint8_t MIN_STATUS_SIZE = 23;
+  // Zero-pads a short status frame so getters never read past the buffer. Returns true if padding was added.
+  bool padStatusFields() {
+    if (this->m_data.size() >= MIN_STATUS_SIZE)
+      return false;
+    this->m_data.resize(MIN_STATUS_SIZE, 0);
+    return true;
+  }
   /// Copy status from another StatusData
-  void copyStatus(const StatusData &p) { memcpy(this->m_data.data() + 1, p.data() + 1, 10); }
+  void copyStatus(const StatusData &p) {
+    if (p.size() < 11 || this->m_data.size() < 11)
+      return;
+    memcpy(this->m_data.data() + 1, p.data() + 1, 10);
+  }
 
   /* TARGET TEMPERATURE */
   float getTargetTemp() const;
@@ -105,6 +118,7 @@ class StatusData : public FrameData {
   void setPreset(Preset preset);
 
   /* POWER USAGE */
+  bool hasPowerUsage() const;
   float getPowerUsage() const;
 
   void setBeeper(bool state) {

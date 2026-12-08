@@ -83,6 +83,7 @@ void ApplianceBase::loop() {
   LOG_D(TAG, "Getting and sending a request from the queue...");
   this->m_sendRequest(this->m_request);
   if (this->m_request->onData != nullptr) {
+    this->m_partialResponses = 0;
     this->m_resetAttempts();
     this->m_resetTimeout();
   } else {
@@ -97,6 +98,11 @@ void ApplianceBase::m_handler(const Frame &frame) {
       if (result == RESPONSE_OK) {
         if (this->m_request->onSuccess != nullptr)
           this->m_request->onSuccess();
+        this->m_destroyRequest();
+      } else if (++this->m_partialResponses > MAX_PARTIAL_RESPONSES) {
+        LOG_W(TAG, "Too many partial responses (%d). Request failed.", this->m_partialResponses);
+        if (this->m_request->onError != nullptr)
+          this->m_request->onError();
         this->m_destroyRequest();
       } else {
         this->m_resetAttempts();

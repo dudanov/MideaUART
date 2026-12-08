@@ -1,8 +1,16 @@
 #include "Appliance/AirConditioner/StatusData.h"
+#include "Helpers/Log.h"
+#include <cmath>
 
 namespace dudanov {
 namespace midea {
 namespace ac {
+
+static const char *TAG = "StatusData";
+
+// Target temperature range supported by the protocol (Celsius, 0.5 steps)
+static const float MIN_TARGET_TEMP = 16.0F;
+static const float MAX_TARGET_TEMP = 30.0F;
 
 float StatusData::getTargetTemp() const {
   uint8_t tmp = this->m_getValue(2, 15) + 16;
@@ -16,6 +24,15 @@ float StatusData::getTargetTemp() const {
 }
 
 void StatusData::setTargetTemp(float temp) {
+  if (!std::isfinite(temp)) {
+    LOG_W(TAG, "Ignoring non-finite target temperature.");
+    return;
+  }
+  if (temp < MIN_TARGET_TEMP || temp > MAX_TARGET_TEMP) {
+    const float clamped = (temp < MIN_TARGET_TEMP) ? MIN_TARGET_TEMP : MAX_TARGET_TEMP;
+    LOG_W(TAG, "Target temperature %.1f out of range. Clamped to %.1f.", temp, clamped);
+    temp = clamped;
+  }
   uint8_t tmp = static_cast<uint8_t>(temp * 4.0F) + 1;
   uint8_t integer = tmp / 4;
   this->m_setValue(18, integer - 12, 31);

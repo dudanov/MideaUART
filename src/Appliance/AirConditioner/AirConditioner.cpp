@@ -161,7 +161,7 @@ void AirConditioner::m_getPowerUsage() {
     // onData
     [this](FrameData data) -> ResponseStatus {
       const auto status = data.to<StatusData>();
-      if (!status.hasPowerInfo())
+      if (!status.hasPowerUsage())
         return ResponseStatus::RESPONSE_WRONG;
       if (this->m_powerUsage != status.getPowerUsage()) {
         this->m_powerUsage = status.getPowerUsage();

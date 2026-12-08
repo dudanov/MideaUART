@@ -98,7 +98,14 @@ void StatusData::setPreset(Preset preset) {
 
 static uint8_t bcd2u8(uint8_t bcd) { return 10 * (bcd >> 4) + (bcd & 15); }
 
+bool StatusData::hasPowerUsage() const {
+  // Power usage is BCD in bytes 16..18. The last byte of the data is the CRC.
+  return this->m_data.size() >= 20 && this->hasPowerInfo();
+}
+
 float StatusData::getPowerUsage() const {
+  if (!this->hasPowerUsage())
+    return 0.0F;
   uint32_t power = 0;
   const uint8_t *ptr = this->m_data.data() + 18;
   for (uint32_t weight = 1;; weight *= 100, --ptr) {

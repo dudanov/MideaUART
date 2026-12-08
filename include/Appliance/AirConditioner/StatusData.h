@@ -105,6 +105,7 @@ class StatusData : public FrameData {
   void setPreset(Preset preset);
 
   /* POWER USAGE */
+  bool hasPowerUsage() const;
   float getPowerUsage() const;
 
   void setBeeper(bool state) {

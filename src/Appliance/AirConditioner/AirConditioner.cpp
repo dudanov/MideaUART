@@ -38,9 +38,25 @@ static bool checkConstraints(const Mode &mode, const Preset &preset) {
   }
 }
 
+template<typename T>
+static void mergeOptional(Optional<T> &dst, const Optional<T> &src) {
+  if (src.hasValue())
+    dst = src;
+}
+
 void AirConditioner::control(const Control &control) {
-  if (this->m_sendControl)
+  if (this->m_sendControl) {
+    // A SET_STATUS request is in flight: defer this control until it completes.
+    // Newer field values override older pending ones.
+    mergeOptional(this->m_pendingControl.targetTemp, control.targetTemp);
+    mergeOptional(this->m_pendingControl.mode, control.mode);
+    mergeOptional(this->m_pendingControl.preset, control.preset);
+    mergeOptional(this->m_pendingControl.fanMode, control.fanMode);
+    mergeOptional(this->m_pendingControl.swingMode, control.swingMode);
+    this->m_hasPendingControl = true;
+    LOG_D(TAG, "SET_STATUS(0x40) request in progress. Control deferred...");
     return;
+  }
   StatusData status = this->m_status;
   Mode mode = this->m_mode;
   Preset preset = this->m_preset;
@@ -109,13 +125,25 @@ void AirConditioner::m_setStatus(StatusData status) {
     // onSuccess
     [this]() {
       this->m_sendControl = false;
+      this->m_processPendingControl();
     },
     // onError
     [this]() {
       LOG_W(TAG, "SET_STATUS(0x40) request failed...");
       this->m_sendControl = false;
+      this->m_processPendingControl();
     }
   );
+}
+
+void AirConditioner::m_processPendingControl() {
+  if (!this->m_hasPendingControl)
+    return;
+  const Control control = std::move(this->m_pendingControl);
+  this->m_pendingControl = Control{};
+  this->m_hasPendingControl = false;
+  LOG_D(TAG, "Applying deferred control...");
+  this->control(control);
 }
 
 void AirConditioner::setPowerState(bool state) {

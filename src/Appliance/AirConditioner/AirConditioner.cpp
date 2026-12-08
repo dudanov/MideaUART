@@ -227,11 +227,15 @@ void setProperty(T &property, const T &value, bool &update) {
 }
 
 ResponseStatus AirConditioner::m_readStatus(FrameData data) {
-  if (!data.hasStatus())
+  if (data.size() == 0 || !data.hasStatus())
     return ResponseStatus::RESPONSE_WRONG;
+  StatusData newStatus = data.to<StatusData>();
+  const uint8_t rxSize = newStatus.size();
+  if (newStatus.padStatusFields())
+    LOG_D(TAG, "Short status frame (%u bytes). Missing fields read as zero.", rxSize);
+  (void) rxSize;
   LOG_D(TAG, "New status data received. Parsing...");
   bool hasUpdate = false;
-  const StatusData newStatus = data.to<StatusData>();
   this->m_status.copyStatus(newStatus);
   if (this->m_mode != newStatus.getMode()) {
     hasUpdate = true;

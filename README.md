@@ -1,7 +1,12 @@
-# MideaUART
-Arduino framework library for controlling Midea home appliances using the UART protocol.
+# MideaUART — Community Fork
 
-Control is possible with a custom dongle. You can make it yourself according to numerous instructions on the Internet, or you can buy a ready-made one in [Tindie Shop](https://www.tindie.com/products/24607/), thereby supporting me and my work.
+A community-maintained fork of [Sergey Dudanov's MideaUART](https://github.com/dudanov/MideaUART), a library for controlling Midea and compatible home appliances using the UART protocol.
+
+This independent fork aims to continue development of the original library by integrating community contributions, improving protocol robustness and expanding telemetry and ESPHome compatibility. It is not an official successor or a statement about the original project's maintenance status.
+
+Thank you to Sergey Dudanov for creating and sharing MideaUART, and to everyone who has contributed fixes, protocol research, hardware testing and documentation. The original implementation and contributor history are preserved.
+
+Control is possible with a compatible UART dongle, such as a SMLIGHT SLWF-01Pro, or a suitable DIY adapter.
 
 A far from complete list of supported brands:
 1. [Midea](https://www.midea.com/)
@@ -12,6 +17,42 @@ A far from complete list of supported brands:
 6. [Comfee](http://www.comfee-russia.ru/)
 7. [Inventor](https://www.inventorairconditioner.com/)
 8. [Dimstal/Simando](https://www.simando24.de/)
+9. Durastar (DRAW12F1B — confirmed on hardware; see below)
+
+## Hardware compatibility
+
+The brand list above is inherited from upstream, with Durastar added based on direct testing. Optional features vary by model.
+
+| Brand / model | Controller | Confirmed functionality | Limitations |
+| --- | --- | --- | --- |
+| Durastar DRAW12F1B | SMLIGHT SLWF-01Pro (ESP8266), ESPHome 2026.11.2 | Climate control/status, outdoor temperature, Group 7 (`0x47`) compressor power (2 W and 141 W observed) | Group 4 power reports 0 W; native cumulative energy and measurement accuracy not yet verified |
+| Carrier 40MPHAQ09XA3 | SMLIGHT SLWF-01Pro (ESP8266) | Group 7 compressor power, reported in [upstream PR #51](https://github.com/dudanov/MideaUART/pull/51) | Contributor-reported testing; not independently retested by this fork |
+
+Durastar Group 7 was tested on December 9, 2026 using [fork commit e6aadb7](https://github.com/76cb/MideaUART/commit/e6aadb7ecc6e01cf5b68b557116aa064769e0b9a). ESPHome compilation and OTA installation succeeded; connectivity recovered after a temporary startup timeout. Long-term stability remains to be verified. Compressor power is not necessarily total appliance electrical consumption.
+
+## ESPHome integration (experimental)
+
+An optional external component is available on the hardware-tested [revision of this fork](https://github.com/76cb/MideaUART/tree/e6aadb7ecc6e01cf5b68b557116aa064769e0b9a/components/midea). Pin a tested commit rather than a moving development branch. Existing `power_usage` remains separate from the opt-in `compressor_power` sensor.
+
+```yaml
+external_components:
+  - source: github://76cb/MideaUART@e6aadb7ecc6e01cf5b68b557116aa064769e0b9a
+    components: [midea]
+    refresh: never
+```
+
+Add the following to the existing `platform: midea` climate entry:
+
+```yaml
+compressor_power:
+  name: Compressor Power
+```
+
+See [development pull requests](https://github.com/76cb/MideaUART/pulls) for the status of additional improvements. Integration-branch changes are experimental pending combined validation.
+
+## Contributing
+
+Bug reports, sanitized UART captures, device compatibility reports, documentation and pull requests are welcome. Include the exact appliance model, controller, firmware revision and observed behavior. Keep unsupported features optional and preserve backward compatibility wherever possible. Avoid sharing credentials, API keys or device identifiers.
 
 ## Using
 It's simple.
@@ -79,14 +120,19 @@ void loop() {
 }
 ```
 
-## My thanks
+## Acknowledgments
 
-to the following people for their contributions to reverse engineering the UART protocol and source code in the following repositories:
+Special thanks to [Sergey Dudanov](https://github.com/dudanov) for creating MideaUART and maintaining the original project. The upstream project also credits the following contributors for reverse engineering the UART protocol and sharing source code:
 
 * [Mac Zhou](https://github.com/mac-zhou/midea-msmart)
 * [Rene Klootwijk](https://github.com/reneklootwijk/midea-uart)
 * [NeoAcheron](https://github.com/NeoAcheron/midea-ac-py)
 
-### Your thanks
+### Community contributions
 
-If this project was useful to you, you can [buy me](https://paypal.me/dudan0v) a Cup of coffee :)
+- [aalkon](https://github.com/aalkon): Group 7 compressor power ([upstream #51](https://github.com/dudanov/MideaUART/pull/51)) and corresponding ESPHome work ([ESPHome #20156](https://github.com/esphome/esphome/pull/20156)).
+- [maxd2s](https://github.com/maxd2s): UART frame receiver resynchronization ([upstream #58](https://github.com/dudanov/MideaUART/pull/58)).
+- [salaman](https://github.com/salaman): Sleep-off transition fix ([upstream #59](https://github.com/dudanov/MideaUART/pull/59)).
+- [maiksprenger](https://github.com/maiksprenger): UART Follow Me temperature reporting ([upstream #60](https://github.com/dudanov/MideaUART/pull/60)).
+
+Additional contributors are credited in the Git history and linked pull requests. The improvements above are being integrated and tested in development branches; they are not all part of a stable release.

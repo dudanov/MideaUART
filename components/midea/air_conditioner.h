@@ -39,6 +39,7 @@ class AirConditioner final : public ApplianceBase<dudanov::midea::ac::AirConditi
   void set_binary_power_format(bool binary) {
     this->base_.setPowerFormat(binary ? dudanov::midea::ac::POWER_FORMAT_BINARY : dudanov::midea::ac::POWER_FORMAT_BCD);
   }
+  void probe_diagnostic_group(uint8_t group);
   void report_follow_me_uart(float temperature) { this->base_.setFollowMeTemp(temperature); }
   void set_compressor_power_sensor(Sensor *sensor) { this->compressor_power_sensor_ = sensor; }
   void set_display_control(DisplayControl control) { this->display_control_ = control; }

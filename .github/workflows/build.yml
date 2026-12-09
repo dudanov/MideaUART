@@ -4,6 +4,20 @@ on:
   pull_request:
 
 jobs:
+  esphome-integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install ESPHome
+        run: pip install esphome==2026.11.2
+      - name: Validate ESPHome configuration
+        run: esphome config test/esphome/group7.yaml
+      - name: Compile ESP8266 external component
+        run: esphome compile test/esphome/group7.yaml
+
   status-validation:
     runs-on: ubuntu-latest
     steps:

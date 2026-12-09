@@ -139,7 +139,15 @@ void test_group4_isolation() {
     FrameData truncated(valid.data(),length);
     assert(!truncated.hasPowerInfo());
     assert(std::isnan(truncated.to<ac::StatusData>().getPowerUsage()));
+    assert(std::isnan(truncated.to<ac::StatusData>().getPowerUsage(ac::POWER_FORMAT_BINARY)));
   }
+}
+void test_power_format() {
+  FrameData data({0xC1,0x21,0x01,0x44,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0x8C});
+  data.appendCRC();
+  auto status = data.to<ac::StatusData>();
+  assert(std::fabs(status.getPowerUsage() - 9.2F) < 0.001F);
+  assert(std::fabs(status.getPowerUsage(ac::POWER_FORMAT_BINARY) - 14.0F) < 0.001F);
 }
 void test_queue_and_callbacks() {
   Fixture f;
@@ -163,6 +171,7 @@ int main() {
   test_one_attempt_and_recovery();
   test_payload_validation();
   test_group4_isolation();
+  test_power_format();
   test_queue_and_callbacks();
   puts("PASS: Group 7 queue, timeout/recovery, validation, decoding, Group 4 isolation and priority/callback tests");
 }

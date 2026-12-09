@@ -1,6 +1,8 @@
 #include "Appliance/AirConditioner/Capabilities.h"
 #include "Frame/FrameData.h"
 #include "Helpers/Log.h"
+#include <cstddef>
+#include <iterator>
 
 namespace dudanov {
 namespace midea {
@@ -47,17 +49,26 @@ class CapabilityData {
   const uint8_t &operator[](uint8_t idx) const { return *(this->m_it + idx + 3); }
   // Get size of capability data
   uint8_t size() const { return this->m_it[2]; }
-  // 
-  bool isValid() const { return m_num && this->m_available() >= 3; }
+  // Capability header and data are fully inside the frame
+  bool isValid() const {
+    const ptrdiff_t available = this->m_available();
+    return this->m_num && available >= 3 && available >= 3 + this->size();
+  }
   // One more request needed
   bool isNeedMore() const { return this->m_available() == 2 && *this->m_it != 0; }
-  // Advance to next capability
+  // Advance to next capability. Never moves past the end of data.
   void advance() {
+    const ptrdiff_t available = this->m_available();
+    if (available < 3 || this->size() + 3 > available) {
+      this->m_it = this->m_end;
+      this->m_num = 0;
+      return;
+    }
     this->m_it += this->size() + 3;
     --this->m_num;
   }
  private:
-  uint8_t m_available() const { return std::distance(this->m_it, this->m_end); }
+  ptrdiff_t m_available() const { return std::distance(this->m_it, this->m_end); }
   // Iterator
   const uint8_t *m_it;
   // End of data

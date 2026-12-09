@@ -28,6 +28,32 @@ climate:
       name: Power Usage
     compressor_power:
       name: Compressor Power
+    compressor_frequency:
+      name: Compressor Frequency
+    target_compressor_frequency:
+      name: Target Compressor Frequency
+    compressor_current:
+      name: Compressor Current
+    compressor_voltage:
+      name: Compressor Voltage
+    indoor_ambient_temperature:
+      name: Indoor Ambient Temperature
+    indoor_coil_temperature:
+      name: Indoor Coil Temperature
+    outdoor_coil_temperature:
+      name: Outdoor Coil Temperature
+    outdoor_ambient_temperature:
+      name: Outdoor Ambient Temperature
+    discharge_temperature:
+      name: Discharge Temperature
+    target_indoor_fan_speed:
+      name: Target Indoor Fan Speed
+    indoor_fan_speed:
+      name: Indoor Fan Speed
+    outdoor_fan_speed:
+      name: Outdoor Fan Speed
+    compressor_running:
+      name: Compressor Running
 button:
   - platform: template
     name: Follow Me UART CI

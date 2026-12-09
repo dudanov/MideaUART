@@ -104,7 +104,7 @@ static uint8_t bcd2u8(uint8_t bcd) { return 10 * (bcd >> 4) + (bcd & 15); }
 
 float StatusData::getPowerUsage(PowerFormat format) const {
   if (!this->hasPowerInfo())
-    return 0.0F;
+    return std::numeric_limits<float>::quiet_NaN();
   const uint8_t *p = this->m_data.data() + 16;
   uint32_t power;
   if (format == POWER_FORMAT_BINARY)

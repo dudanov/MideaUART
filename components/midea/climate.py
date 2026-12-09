@@ -201,6 +201,12 @@ automation.register_apply_action(
     automation.ApplyCall("report_follow_me_uart({})", ((CONF_TEMPERATURE, cg.float_),)),
 )
 
+automation.register_apply_action(
+    "midea_ac.query_diagnostic_group",
+    cv.Schema({cv.Required("group"): cv.one_of(0, 1, 2, 3, 5, int=True)}).extend(MIDEA_ACTION_BASE_SCHEMA),
+    automation.ApplyCall("probe_diagnostic_group({})", (("group", cg.uint8),)),
+)
+
 for _name, _call in (
     ("midea_ac.display_toggle", "do_display_toggle()"),
     ("midea_ac.swing_step", "do_swing_step()"),
@@ -255,5 +261,5 @@ async def to_code(config):
     cg.add_library(
         name="MideaUART",
         version=None,
-        repository="https://github.com/76cb/MideaUART.git#0254c7b0054209d721c3a37d043a56a4f8438b60",
+        repository="https://github.com/76cb/MideaUART.git#9f04c482b0a3d2acf1c624f625e7435e112e5687",
     )

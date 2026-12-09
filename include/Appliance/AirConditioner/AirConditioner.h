@@ -28,6 +28,33 @@ class AirConditioner : public ApplianceBase {
   // Returns false if another Group 7 query is already queued or awaiting a reply.
   // onData receives watts; onError runs if no valid reply arrives before the deadline.
   bool requestGroup7Power(std::function<void(float)> onData, Handler onError = nullptr);
+  // Read-only, manually requested diagnostic group. Only one probe may be pending.
+  bool requestDiagnosticGroup(uint8_t group, Handler onSuccess = nullptr, Handler onError = nullptr) {
+    if (this->m_diagnosticPending || (group != 0 && group != 1 && group != 2 && group != 3 && group != 5))
+      return false;
+    this->m_diagnosticPending = true;
+    const uint8_t selector = static_cast<uint8_t>(0x40 | group);
+    FrameData query({0x41, 0x21, 0x01, selector, 0x00, 0x01});
+    query.appendCRC();
+    this->m_queueRequest(DEVICE_QUERY, std::move(query),
+      [group, selector](FrameData data) -> ResponseStatus {
+        if (data.size() < 5 || data.data()[0] != 0xC1 ||
+            data.data()[1] != 0x21 || data.data()[2] != 0x01 ||
+            (data.data()[3] != selector && !(group == 3 && data.data()[3] == 0x03)) ||
+            !data.hasValidCRC())
+          return RESPONSE_WRONG;
+        return RESPONSE_OK;
+      },
+      [this, onSuccess]() {
+        this->m_diagnosticPending = false;
+        if (onSuccess) onSuccess();
+      },
+      [this, onError]() {
+        this->m_diagnosticPending = false;
+        if (onError) onError();
+      }, 1);
+    return true;
+  }
   void setPowerState(bool state);
   bool getPowerState() const { return this->m_mode != Mode::MODE_OFF; }
   void togglePowerState() { this->setPowerState(this->m_mode == Mode::MODE_OFF); }
@@ -75,6 +102,7 @@ class AirConditioner : public ApplianceBase {
   Control m_pendingControl{};
   bool m_hasPendingControl{};
   bool m_group7Pending{};
+  bool m_diagnosticPending{};
   float m_group7Power{};
 };
 

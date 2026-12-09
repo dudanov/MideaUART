@@ -64,6 +64,12 @@ enum Preset : uint8_t {
   PRESET_FREEZE_PROTECTION,
 };
 
+/// Group 4 power encoding. BCD preserves existing behavior.
+enum PowerFormat : uint8_t { POWER_FORMAT_BCD, POWER_FORMAT_BINARY };
+
+/// Display status, as reported by compatible appliances.
+enum Display : uint8_t { DISPLAY_OFF = 7, DISPLAY_ON = 0 };
+
 class StatusData : public FrameData {
  public:
   StatusData() : FrameData({0x40, 0x00, 0x00, 0x00, 0x7F, 0x7F, 0x00, 0x00, 0x00, 0x00,
@@ -106,12 +112,14 @@ class StatusData : public FrameData {
   void clearPowerSaving() { this->m_setMask(8, false, 0x08); }
 
   /* POWER USAGE */
-  float getPowerUsage() const;
+  float getPowerUsage(PowerFormat format = POWER_FORMAT_BCD) const;
 
   void setBeeper(bool state) {
     this->m_setMask(1, true, 2);
     this->m_setMask(1, state, 64);
   }
+
+  Display getLight() const { return static_cast<Display>(this->m_getValue(14, 7, 4)); }
 
   bool isFahrenheits() const { return this->m_getValue(10, 4); }
   void setFahrenheits(bool state) { this->m_setMask(10, state, 4); }

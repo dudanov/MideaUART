@@ -166,8 +166,9 @@ void AirConditioner::m_getPowerUsage() {
       const auto status = data.to<StatusData>();
       if (!status.hasPowerInfo())
         return ResponseStatus::RESPONSE_WRONG;
-      if (this->m_powerUsage != status.getPowerUsage()) {
-        this->m_powerUsage = status.getPowerUsage();
+      const float usage = status.getPowerUsage(this->m_powerFormat);
+      if (this->m_powerUsage != usage) {
+        this->m_powerUsage = usage;
         this->sendUpdate();
       }
       return ResponseStatus::RESPONSE_OK;
@@ -263,6 +264,7 @@ ResponseStatus AirConditioner::m_readStatus(FrameData data) {
     if (newStatus.getMode() == Mode::MODE_OFF)
       this->m_lastPreset = this->m_preset;
   }
+  setProperty(this->m_light, newStatus.getLight(), hasUpdate);
   setProperty(this->m_preset, newStatus.getPreset(), hasUpdate);
   setProperty(this->m_fanMode, newStatus.getFanMode(), hasUpdate);
   setProperty(this->m_swingMode, newStatus.getSwingMode(), hasUpdate);

@@ -3,6 +3,7 @@
 #include "Appliance/ApplianceBase.h"
 #include "Appliance/AirConditioner/Capabilities.h"
 #include "Appliance/AirConditioner/StatusData.h"
+#include "Appliance/AirConditioner/DiagnosticData.h"
 #include "Helpers/Helpers.h"
 
 namespace dudanov {
@@ -29,24 +30,28 @@ class AirConditioner : public ApplianceBase {
   // onData receives watts; onError runs if no valid reply arrives before the deadline.
   bool requestGroup7Power(std::function<void(float)> onData, Handler onError = nullptr);
   // Read-only, manually requested diagnostic group. Only one probe may be pending.
-  bool requestDiagnosticGroup(uint8_t group, Handler onSuccess = nullptr, Handler onError = nullptr) {
-    if (this->m_diagnosticPending || (group != 0 && group != 1 && group != 2 && group != 3 && group != 5))
+  bool requestDiagnosticGroup(uint8_t group, Handler onSuccess = nullptr, Handler onError = nullptr,
+                              std::function<void(const DiagnosticReadings &)> onReadings = nullptr) {
+    if ((onReadings && (group < 1 || group > 3)) || this->m_diagnosticPending || (group != 0 && group != 1 && group != 2 && group != 3 && group != 5))
       return false;
     this->m_diagnosticPending = true;
     const uint8_t selector = static_cast<uint8_t>(0x40 | group);
     FrameData query({0x41, 0x21, 0x01, selector, 0x00, 0x01});
     query.appendCRC();
     this->m_queueRequest(DEVICE_QUERY, std::move(query),
-      [group, selector](FrameData data) -> ResponseStatus {
+      [this, group, selector, onReadings](FrameData data) -> ResponseStatus {
         if (data.size() < 5 || data.data()[0] != 0xC1 ||
             data.data()[1] != 0x21 || data.data()[2] != 0x01 ||
             (data.data()[3] != selector && !(group == 3 && data.data()[3] == 0x03)) ||
             !data.hasValidCRC())
           return RESPONSE_WRONG;
+        if (onReadings && !DiagnosticReadings::decode(group, data, this->m_diagnosticReadings))
+          return RESPONSE_WRONG;
         return RESPONSE_OK;
       },
-      [this, onSuccess]() {
+      [this, onSuccess, onReadings]() {
         this->m_diagnosticPending = false;
+        if (onReadings) onReadings(this->m_diagnosticReadings);
         if (onSuccess) onSuccess();
       },
       [this, onError]() {
@@ -103,6 +108,7 @@ class AirConditioner : public ApplianceBase {
   bool m_hasPendingControl{};
   bool m_group7Pending{};
   bool m_diagnosticPending{};
+  DiagnosticReadings m_diagnosticReadings{};
   float m_group7Power{};
 };
 

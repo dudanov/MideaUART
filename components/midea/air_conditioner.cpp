@@ -200,6 +200,15 @@ void AirConditioner::dump_config() {
 
 /* ACTIONS */
 
+void AirConditioner::probe_diagnostic_group(uint8_t group) {
+  if (!this->base_.requestDiagnosticGroup(
+          group,
+          [group]() { ESP_LOGI(Constants::TAG, "Diagnostic group %u: reply received", static_cast<unsigned>(group)); },
+          [group]() { ESP_LOGW(Constants::TAG, "Diagnostic group %u: no valid reply", static_cast<unsigned>(group)); })) {
+    ESP_LOGW(Constants::TAG, "Diagnostic group %u: request rejected", static_cast<unsigned>(group));
+  }
+}
+
 void AirConditioner::do_follow_me(float temperature, bool use_fahrenheit, bool beeper) {
 #ifdef USE_REMOTE_TRANSMITTER
   // Check if temperature is finite (not NaN or infinite)

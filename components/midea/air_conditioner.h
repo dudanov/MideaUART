@@ -7,6 +7,7 @@
 
 #include "appliance_base.h"
 #include "esphome/components/sensor/sensor.h"
+#include "esphome/components/binary_sensor/binary_sensor.h"
 
 namespace esphome::midea::ac {
 
@@ -32,6 +33,7 @@ class AirConditioner final : public ApplianceBase<dudanov::midea::ac::AirConditi
   SUB_SENSOR(outdoor_temperature)
   SUB_SENSOR(humidity_setpoint)
   SUB_SENSOR(power)
+  SUB_BINARY_SENSOR(compressor_running)
 
  public:
   void setup() override;

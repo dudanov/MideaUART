@@ -167,7 +167,35 @@ void test_queue_and_callbacks() {
   f.tick(); f.tick(101); f.tick(); f.stream.inject(group7(3)); f.tick();
   assert(f.accepted == 3 && f.watts == 3);
 }
+void test_diagnostic_queries() {
+  Fixture f;
+  int ok = 0, errors = 0;
+  auto success = [&]() { ++ok; };
+  auto error = [&]() { ++errors; };
+  assert(!f.device.requestDiagnosticGroup(4, success, error));
+  for (uint8_t group : {0, 1, 2, 3, 5}) {
+    assert(f.device.requestDiagnosticGroup(group, success, error));
+    assert(!f.device.requestDiagnosticGroup(group, success, error));
+    f.tick();
+    assert(f.stream.tx.back()[13] == (0x40 | group));
+    const int prior = ok;
+    f.stream.inject(group7(123)); f.tick();
+    assert(ok == prior);
+    FrameData reply({0xC1, 0x21, 0x01, static_cast<uint8_t>(group == 3 ? 0x03 : (0x40 | group)), 42});
+    reply.appendCRC();
+    const int before = ok;
+    f.stream.inject(reply); f.tick();
+    assert(ok == before + 1);
+  }
+  assert(ok == 5 && errors == 0);
+  assert(f.device.requestDiagnosticGroup(1, success, error));
+  f.tick();
+  const auto count = f.stream.tx.size();
+  f.tick(101); f.tick(101);
+  assert(errors == 1 && f.stream.tx.size() == count);
+}
 int main() {
+  test_diagnostic_queries();
   test_one_attempt_and_recovery();
   test_payload_validation();
   test_group4_isolation();

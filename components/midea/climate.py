@@ -1,6 +1,6 @@
 from esphome import automation
 import esphome.codegen as cg
-from esphome.components import climate, remote_base, remote_transmitter, sensor, uart
+from esphome.components import binary_sensor, climate, remote_base, remote_transmitter, sensor, uart
 from esphome.components.climate import (
     CLIMATE_MODES,
     CLIMATE_PRESETS,
@@ -41,7 +41,7 @@ from esphome.types import ConfigType
 
 CODEOWNERS = ["@dudanov"]
 DEPENDENCIES = ["climate", "uart"]
-AUTO_LOAD = ["sensor"]
+AUTO_LOAD = ["sensor", "binary_sensor"]
 CONF_POWER_USAGE = "power_usage"
 CONF_COMPRESSOR_POWER = "compressor_power"
 CONF_POWER_FORMAT = "power_format"
@@ -103,6 +103,30 @@ def validate_display_control_with_transmitter(config: ConfigType) -> ConfigType:
     return config
 
 
+DIAGNOSTIC_SENSORS = {
+    "compressor_frequency": ("Hz", "frequency", 0),
+    "target_compressor_frequency": ("Hz", "frequency", 0),
+    "compressor_current": ("A", "current", 0),
+    "compressor_voltage": ("V", "voltage", 0),
+    "indoor_ambient_temperature": (UNIT_CELSIUS, DEVICE_CLASS_TEMPERATURE, 1),
+    "indoor_coil_temperature": (UNIT_CELSIUS, DEVICE_CLASS_TEMPERATURE, 1),
+    "outdoor_coil_temperature": (UNIT_CELSIUS, DEVICE_CLASS_TEMPERATURE, 1),
+    "outdoor_ambient_temperature": (UNIT_CELSIUS, DEVICE_CLASS_TEMPERATURE, 1),
+    "discharge_temperature": (UNIT_CELSIUS, DEVICE_CLASS_TEMPERATURE, 0),
+    "target_indoor_fan_speed": ("rpm", None, 0),
+    "indoor_fan_speed": ("rpm", None, 0),
+    "outdoor_fan_speed": ("rpm", None, 0),
+}
+
+def diagnostic_sensor_schema(unit, device_class, decimals):
+    kwargs = {} if device_class is None else {"device_class": device_class}
+    if unit == "rpm":
+        kwargs["icon"] = "mdi:fan"
+    return sensor.sensor_schema(
+        unit_of_measurement=unit, accuracy_decimals=decimals,
+        state_class=STATE_CLASS_MEASUREMENT, entity_category="diagnostic", **kwargs,
+    )
+
 CONFIG_SCHEMA = cv.All(
     climate.climate_schema(AirConditioner)
     .extend(
@@ -145,6 +169,10 @@ CONFIG_SCHEMA = cv.All(
                 accuracy_decimals=0,
                 device_class=DEVICE_CLASS_POWER,
                 state_class=STATE_CLASS_MEASUREMENT,
+            ),
+            **{cv.Optional(key): diagnostic_sensor_schema(*spec) for key, spec in DIAGNOSTIC_SENSORS.items()},
+            cv.Optional("compressor_running"): binary_sensor.binary_sensor_schema(
+                device_class="running", entity_category="diagnostic"
             ),
             cv.Optional(CONF_HUMIDITY_SETPOINT): sensor.sensor_schema(
                 unit_of_measurement=UNIT_PERCENT,
@@ -252,6 +280,12 @@ async def to_code(config):
     await sensors(CONF_POWER_USAGE, var.set_power_sensor)
     await sensors(CONF_COMPRESSOR_POWER, var.set_compressor_power_sensor)
     await sensors(CONF_HUMIDITY_SETPOINT, var.set_humidity_setpoint_sensor)
+    for key in DIAGNOSTIC_SENSORS:
+        await sensors(key, getattr(var, f"set_{key}_sensor"))
+    if "compressor_running" in config:
+        cg.add(var.set_compressor_running_binary_sensor(
+            await binary_sensor.new_binary_sensor(config["compressor_running"])
+        ))
     # MideaUART uses the Arduino WiFi API for the network-notify frame
     # (WiFi auto-enables Network via dependency mapping). On ESP-IDF the
     # library talks to esp_wifi directly, so no library entry is needed.
@@ -261,5 +295,5 @@ async def to_code(config):
     cg.add_library(
         name="MideaUART",
         version=None,
-        repository="https://github.com/76cb/MideaUART.git#9f04c482b0a3d2acf1c624f625e7435e112e5687",
+        repository="https://github.com/76cb/MideaUART.git#5b881a5bf71e0db545c4b3515b9c5affa445cd0d",
     )

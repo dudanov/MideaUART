@@ -1,6 +1,7 @@
 #if (defined(USE_ARDUINO) && !defined(USE_RP2) && !defined(USE_LIBRETINY)) || defined(USE_ESP_IDF)
 
 #include "esphome/core/helpers.h"
+#include "esphome/core/hal.h"
 #include "esphome/core/log.h"
 #include "air_conditioner.h"
 #include "ac_adapter.h"
@@ -11,10 +12,77 @@ namespace esphome::midea::ac {
 
 void AirConditioner::setup() {
   ApplianceBase<dudanov::midea::ac::AirConditioner>::setup();
-  if (this->compressor_power_sensor_ == nullptr)
+  if (this->compressor_power_sensor_ != nullptr)
+    this->set_timeout("compressor_power_start", 60000, [this]() { this->poll_compressor_power_(); });
+  if (this->has_diagnostic_group_(1) || this->has_diagnostic_group_(2) || this->has_diagnostic_group_(3))
+    this->set_timeout("diagnostic_poll", 65000, [this]() { this->poll_diagnostics_(); });
+}
+
+bool AirConditioner::has_diagnostic_group_(uint8_t group) const {
+  if (group == 1 && this->compressor_running_binary_sensor_ != nullptr)
+    return true;
+  for (uint8_t i = 0; i < dudanov::midea::ac::DIAGNOSTIC_FIELD_COUNT; ++i) {
+    if (this->diagnostic_sensors_[i] != nullptr &&
+        dudanov::midea::ac::diagnosticGroup(static_cast<dudanov::midea::ac::DiagnosticField>(i)) == group)
+      return true;
+  }
+  return false;
+}
+
+void AirConditioner::publish_diagnostics_(uint8_t group, const dudanov::midea::ac::DiagnosticReadings &readings) {
+  if (group == 1 && this->compressor_running_binary_sensor_ != nullptr) {
+    const float frequency = readings.values[dudanov::midea::ac::COMPRESSOR_FREQUENCY];
+    if (std::isfinite(frequency))
+      this->compressor_running_binary_sensor_->publish_state(frequency > 0);
+    else
+      this->compressor_running_binary_sensor_->invalidate_state();
+  }
+  for (uint8_t i = 0; i < dudanov::midea::ac::DIAGNOSTIC_FIELD_COUNT; ++i) {
+    if (this->diagnostic_sensors_[i] != nullptr &&
+        dudanov::midea::ac::diagnosticGroup(static_cast<dudanov::midea::ac::DiagnosticField>(i)) == group)
+      this->diagnostic_sensors_[i]->publish_state(readings.values[i]);
+  }
+}
+
+void AirConditioner::poll_diagnostics_() {
+  using dudanov::midea::ac::DiagnosticReadings;
+  this->set_timeout("diagnostic_poll", 10000, [this]() { this->poll_diagnostics_(); });
+  static const char *const stale_names[] = {"diagnostic_stale_1", "diagnostic_stale_2", "diagnostic_stale_3"};
+  for (uint8_t count = 0; count < 3; ++count) {
+    const uint8_t group = this->diagnostic_group_ % 3 + 1;
+    this->diagnostic_group_ = group;
+    const uint8_t index = group - 1;
+    if (!this->has_diagnostic_group_(group))
+      continue;
+    if (this->diagnostic_paused_[index]) {
+      if (static_cast<uint32_t>(millis() - this->diagnostic_cooldown_[index]) < 300000)
+        continue;
+      this->diagnostic_paused_[index] = false;
+      this->diagnostic_failures_[index] = 0;
+    }
+    const char *stale_name = stale_names[index];
+    this->base_.requestDiagnosticGroup(
+        group, nullptr,
+        [this, group, index, stale_name]() {
+          this->cancel_timeout(stale_name);
+          this->publish_diagnostics_(group, DiagnosticReadings{});
+          if (++this->diagnostic_failures_[index] >= 3) {
+            this->diagnostic_paused_[index] = true;
+            this->diagnostic_cooldown_[index] = millis();
+            ESP_LOGW(Constants::TAG, "Diagnostic group %u failed three times; pausing for five minutes",
+                     static_cast<unsigned>(group));
+          }
+        },
+        [this, group, index, stale_name](const DiagnosticReadings &readings) {
+          this->diagnostic_failures_[index] = 0;
+          this->publish_diagnostics_(group, readings);
+          this->set_timeout(stale_name, 120000, [this, group]() {
+            this->publish_diagnostics_(group, DiagnosticReadings{});
+          });
+        });
+    // At most one extra diagnostic request per tick, including queue refusal.
     return;
-  // Let ordinary status/capability queries finish before starting optional telemetry.
-  this->set_timeout("compressor_power_start", 60000, [this]() { this->poll_compressor_power_(); });
+  }
 }
 
 void AirConditioner::poll_compressor_power_() {

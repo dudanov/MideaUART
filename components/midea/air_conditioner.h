@@ -7,6 +7,7 @@
 
 #include "appliance_base.h"
 #include "esphome/components/sensor/sensor.h"
+#include "esphome/components/binary_sensor/binary_sensor.h"
 
 namespace esphome::midea::ac {
 
@@ -32,6 +33,7 @@ class AirConditioner final : public ApplianceBase<dudanov::midea::ac::AirConditi
   SUB_SENSOR(outdoor_temperature)
   SUB_SENSOR(humidity_setpoint)
   SUB_SENSOR(power)
+  SUB_BINARY_SENSOR(compressor_running)
 
  public:
   void setup() override;
@@ -39,6 +41,18 @@ class AirConditioner final : public ApplianceBase<dudanov::midea::ac::AirConditi
   void set_binary_power_format(bool binary) {
     this->base_.setPowerFormat(binary ? dudanov::midea::ac::POWER_FORMAT_BINARY : dudanov::midea::ac::POWER_FORMAT_BCD);
   }
+  void set_compressor_frequency_sensor(Sensor *sensor) { this->diagnostic_sensors_[dudanov::midea::ac::COMPRESSOR_FREQUENCY] = sensor; }
+  void set_target_compressor_frequency_sensor(Sensor *sensor) { this->diagnostic_sensors_[dudanov::midea::ac::TARGET_COMPRESSOR_FREQUENCY] = sensor; }
+  void set_compressor_current_sensor(Sensor *sensor) { this->diagnostic_sensors_[dudanov::midea::ac::COMPRESSOR_CURRENT] = sensor; }
+  void set_compressor_voltage_sensor(Sensor *sensor) { this->diagnostic_sensors_[dudanov::midea::ac::COMPRESSOR_VOLTAGE] = sensor; }
+  void set_indoor_ambient_temperature_sensor(Sensor *sensor) { this->diagnostic_sensors_[dudanov::midea::ac::INDOOR_AMBIENT_TEMPERATURE] = sensor; }
+  void set_indoor_coil_temperature_sensor(Sensor *sensor) { this->diagnostic_sensors_[dudanov::midea::ac::INDOOR_COIL_TEMPERATURE] = sensor; }
+  void set_outdoor_coil_temperature_sensor(Sensor *sensor) { this->diagnostic_sensors_[dudanov::midea::ac::OUTDOOR_COIL_TEMPERATURE] = sensor; }
+  void set_outdoor_ambient_temperature_sensor(Sensor *sensor) { this->diagnostic_sensors_[dudanov::midea::ac::OUTDOOR_AMBIENT_TEMPERATURE] = sensor; }
+  void set_discharge_temperature_sensor(Sensor *sensor) { this->diagnostic_sensors_[dudanov::midea::ac::DISCHARGE_TEMPERATURE] = sensor; }
+  void set_target_indoor_fan_speed_sensor(Sensor *sensor) { this->diagnostic_sensors_[dudanov::midea::ac::TARGET_INDOOR_FAN_SPEED] = sensor; }
+  void set_indoor_fan_speed_sensor(Sensor *sensor) { this->diagnostic_sensors_[dudanov::midea::ac::INDOOR_FAN_SPEED] = sensor; }
+  void set_outdoor_fan_speed_sensor(Sensor *sensor) { this->diagnostic_sensors_[dudanov::midea::ac::OUTDOOR_FAN_SPEED] = sensor; }
   void probe_diagnostic_group(uint8_t group);
   void report_follow_me_uart(float temperature) { this->base_.setFollowMeTemp(temperature); }
   void set_compressor_power_sensor(Sensor *sensor) { this->compressor_power_sensor_ = sensor; }
@@ -63,6 +77,14 @@ class AirConditioner final : public ApplianceBase<dudanov::midea::ac::AirConditi
 
  protected:
   void poll_compressor_power_();
+  void poll_diagnostics_();
+  bool has_diagnostic_group_(uint8_t group) const;
+  void publish_diagnostics_(uint8_t group, const dudanov::midea::ac::DiagnosticReadings &readings);
+  Sensor *diagnostic_sensors_[dudanov::midea::ac::DIAGNOSTIC_FIELD_COUNT]{};
+  uint8_t diagnostic_group_{0};
+  uint8_t diagnostic_failures_[3]{};
+  uint32_t diagnostic_cooldown_[3]{};
+  bool diagnostic_paused_[3]{};
   Sensor *compressor_power_sensor_{nullptr};
   uint8_t compressor_power_failures_{0};
   bool compressor_power_cooldown_{false};

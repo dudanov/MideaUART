@@ -194,7 +194,60 @@ void test_diagnostic_queries() {
   f.tick(101); f.tick(101);
   assert(errors == 1 && f.stream.tx.size() == count);
 }
+void test_diagnostic_readings() {
+  using namespace ac;
+  // Durastar DRAW12F1B captures, excluding the outer frame header/checksum.
+  FrameData g1({0xC1,0x21,0x01,0x41,0x00,0x00,0x01,0x01,0xEB,0x03,0x4A,0x48,0x4A,0x45,0x18,0,0,0,0,0,1,0x90});
+  FrameData g2({0xC1,0x21,0x01,0x42,0x64,0x64,0,0,0,0,0,0,0x40,1,0,0,0,0,0,0,1,0x23});
+  FrameData g3({0xC1,0x21,0x01,0x03,0,0,0,0,0,8,0,0x1B,0x72,0xB1,0xB3,0,0,0,0,0,1,0xD6});
+  DiagnosticReadings r;
+  assert(DiagnosticReadings::decode(1,g1,r));
+  assert(r.values[COMPRESSOR_FREQUENCY] == 0 && r.values[TARGET_COMPRESSOR_FREQUENCY] == 0);
+  assert(r.values[COMPRESSOR_CURRENT] == 1 && r.values[COMPRESSOR_VOLTAGE] == 235);
+  assert(r.values[INDOOR_AMBIENT_TEMPERATURE] == 22 && r.values[INDOOR_COIL_TEMPERATURE] == 21);
+  assert(r.values[OUTDOOR_COIL_TEMPERATURE] == 12 && r.values[OUTDOOR_AMBIENT_TEMPERATURE] == 9.5f);
+  assert(r.values[DISCHARGE_TEMPERATURE] == 24);
+  assert(DiagnosticReadings::decode(2,g2,r));
+  assert(r.values[INDOOR_FAN_SPEED] == 800 && r.values[TARGET_INDOOR_FAN_SPEED] == 800);
+  assert(std::isnan(r.values[COMPRESSOR_FREQUENCY]));
+  assert(DiagnosticReadings::decode(3,g3,r) && r.values[OUTDOOR_FAN_SPEED] == 0);
+  assert(!DiagnosticReadings::decode(1,g2,r));
+  for (uint8_t group : {1,2,3}) {
+    const FrameData &frame = group == 1 ? g1 : group == 2 ? g2 : g3;
+    const unsigned min = group == 1 ? 16 : group == 2 ? 10 : 12;
+    for (unsigned len = 0; len < min-1; ++len) {
+      FrameData short_frame(frame.data(), len);
+      short_frame.appendCRC();
+      assert(!DiagnosticReadings::decode(group,short_frame,r));
+    }
+    std::vector<uint8_t> corrupt(frame.data(),frame.data()+frame.size());
+    corrupt.back() ^= 1;
+    assert(!DiagnosticReadings::decode(group,FrameData(corrupt.data(),corrupt.size()),r));
+  }
+  FrameData running({0xC1,0x21,0x01,0x41,35,36,0,4,230,0,60,62,70,30,55});
+  running.appendCRC();
+  assert(DiagnosticReadings::decode(1,running,r));
+  assert(r.values[COMPRESSOR_FREQUENCY] == 35 && r.values[OUTDOOR_AMBIENT_TEMPERATURE] == -10);
+  FrameData fan({0xC1,0x21,0x01,0x43,0,0,0,0,0,0,100});
+  fan.appendCRC();
+  assert(DiagnosticReadings::decode(3,fan,r) && r.values[OUTDOOR_FAN_SPEED] == 800);
+  Fixture f;
+  int ok = 0, errors = 0;
+  auto readings = [&](const DiagnosticReadings &data) {
+    ++ok;
+    assert(data.values[COMPRESSOR_VOLTAGE] == 235);
+  };
+  assert(f.device.requestDiagnosticGroup(1,nullptr,[&]() { ++errors; },readings));
+  f.tick();
+  FrameData short_reply({0xC1,0x21,0x01,0x41,42}); short_reply.appendCRC();
+  f.stream.inject(short_reply); f.tick(); assert(ok == 0);
+  f.stream.inject(g2); f.tick(); assert(ok == 0);
+  f.stream.inject(g1); f.tick(); assert(ok == 1 && errors == 0);
+  assert(f.device.requestDiagnosticGroup(1,nullptr,[&]() { ++errors; },readings));
+  f.tick(); f.tick(101); assert(errors == 1 && ok == 1);
+}
 int main() {
+  test_diagnostic_readings();
   test_diagnostic_queries();
   test_one_attempt_and_recovery();
   test_payload_validation();

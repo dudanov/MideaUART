@@ -35,3 +35,10 @@ button:
       midea_ac.follow_me_uart:
         id: hvac
         temperature: 22 °C
+
+  - platform: template
+    name: Query Diagnostics CI
+    on_press:
+      midea_ac.query_diagnostic_group:
+        id: hvac
+        group: 1

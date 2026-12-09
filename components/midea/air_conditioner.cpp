@@ -1,6 +1,7 @@
 #if (defined(USE_ARDUINO) && !defined(USE_RP2) && !defined(USE_LIBRETINY)) || defined(USE_ESP_IDF)
 
 #include "esphome/core/helpers.h"
+#include "esphome/core/hal.h"
 #include "esphome/core/log.h"
 #include "air_conditioner.h"
 #include "ac_adapter.h"
@@ -18,6 +19,8 @@ void AirConditioner::setup() {
 }
 
 bool AirConditioner::has_diagnostic_group_(uint8_t group) const {
+  if (group == 1 && this->compressor_running_binary_sensor_ != nullptr)
+    return true;
   for (uint8_t i = 0; i < dudanov::midea::ac::DIAGNOSTIC_FIELD_COUNT; ++i) {
     if (this->diagnostic_sensors_[i] != nullptr &&
         dudanov::midea::ac::diagnosticGroup(static_cast<dudanov::midea::ac::DiagnosticField>(i)) == group)
@@ -27,6 +30,13 @@ bool AirConditioner::has_diagnostic_group_(uint8_t group) const {
 }
 
 void AirConditioner::publish_diagnostics_(uint8_t group, const dudanov::midea::ac::DiagnosticReadings &readings) {
+  if (group == 1 && this->compressor_running_binary_sensor_ != nullptr) {
+    const float frequency = readings.values[dudanov::midea::ac::COMPRESSOR_FREQUENCY];
+    if (std::isfinite(frequency))
+      this->compressor_running_binary_sensor_->publish_state(frequency > 0);
+    else
+      this->compressor_running_binary_sensor_->invalidate_state();
+  }
   for (uint8_t i = 0; i < dudanov::midea::ac::DIAGNOSTIC_FIELD_COUNT; ++i) {
     if (this->diagnostic_sensors_[i] != nullptr &&
         dudanov::midea::ac::diagnosticGroup(static_cast<dudanov::midea::ac::DiagnosticField>(i)) == group)

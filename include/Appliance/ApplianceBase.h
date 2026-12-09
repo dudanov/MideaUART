@@ -148,6 +148,8 @@ class ApplianceBase {
   Request *m_request{nullptr};
   // Remaining request attempts
   uint8_t m_remainAttempts{};
+  static const uint8_t MAX_PARTIAL_RESPONSES = 8;
+  uint8_t m_partialResponses{};
   // Appliance type
   ApplianceType m_appType;
   // Appliance protocol

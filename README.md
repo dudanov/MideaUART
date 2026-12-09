@@ -140,5 +140,9 @@ Special thanks to [Sergey Dudanov](https://github.com/dudanov) for creating Mide
 - [maxd2s](https://github.com/maxd2s): UART frame receiver resynchronization ([upstream #58](https://github.com/dudanov/MideaUART/pull/58)).
 - [salaman](https://github.com/salaman): Sleep-off transition fix ([upstream #59](https://github.com/dudanov/MideaUART/pull/59)).
 - [maiksprenger](https://github.com/maiksprenger): UART Follow Me temperature reporting ([upstream #60](https://github.com/dudanov/MideaUART/pull/60)).
+- [aalkon](https://github.com/aalkon): C0 payload integrity validation ([upstream #50](https://github.com/dudanov/MideaUART/pull/50)).
+- [gcormier](https://github.com/gcormier): robustness and control queue improvements ([upstream #61](https://github.com/dudanov/MideaUART/pull/61)); adapted to retain Group 7 matching and validated status payloads.
+- [ketanc1011](https://github.com/ketanc1011): configurable BCD/binary power decoding ([upstream #56](https://github.com/dudanov/MideaUART/pull/56)).
+- [pomeloy](https://github.com/pomeloy): display status feedback ([upstream #52](https://github.com/dudanov/MideaUART/pull/52)), building on [rrelande's earlier work](https://github.com/dudanov/MideaUART/pull/7).
 
 Additional contributors are credited in the Git history and linked pull requests. The improvements above are being integrated and tested in development branches; they are not all part of a stable release.

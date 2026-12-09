@@ -1,5 +1,6 @@
 #include "Appliance/AirConditioner/StatusData.h"
 #include <limits>
+#include <cmath>
 
 namespace dudanov {
 namespace midea {
@@ -17,6 +18,8 @@ float StatusData::getTargetTemp() const {
 }
 
 void StatusData::setTargetTemp(float temp) {
+  if (!std::isfinite(temp) || temp < 12.0F || temp > 43.0F)
+    return;
   uint8_t tmp = static_cast<uint8_t>(temp * 4.0F) + 1;
   uint8_t integer = tmp / 4;
   this->m_setValue(18, integer - 12, 31);

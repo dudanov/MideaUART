@@ -64,6 +64,12 @@ enum Preset : uint8_t {
   PRESET_FREEZE_PROTECTION,
 };
 
+/// Group 4 power encoding. BCD preserves existing behavior.
+enum PowerFormat : uint8_t { POWER_FORMAT_BCD, POWER_FORMAT_BINARY };
+
+/// Display status, as reported by compatible appliances.
+enum Display : uint8_t { DISPLAY_OFF = 7, DISPLAY_ON = 0 };
+
 class StatusData : public FrameData {
  public:
   StatusData() : FrameData({0x40, 0x00, 0x00, 0x00, 0x7F, 0x7F, 0x00, 0x00, 0x00, 0x00,
@@ -72,7 +78,11 @@ class StatusData : public FrameData {
   StatusData(const FrameData &data) : FrameData(data) {}
 
   /// Copy status from another StatusData
-  void copyStatus(const StatusData &p) { memcpy(this->m_data.data() + 1, p.data() + 1, 10); }
+  void copyStatus(const StatusData &p) {
+    if (p.size() < 11 || this->m_data.size() < 11)
+      return;
+    memcpy(this->m_data.data() + 1, p.data() + 1, 10);
+  }
 
   /* TARGET TEMPERATURE */
   float getTargetTemp() const;
@@ -103,14 +113,17 @@ class StatusData : public FrameData {
   /* PRESET */
   Preset getPreset() const;
   void setPreset(Preset preset);
+  void clearPowerSaving() { this->m_setMask(8, false, 0x08); }
 
   /* POWER USAGE */
-  float getPowerUsage() const;
+  float getPowerUsage(PowerFormat format = POWER_FORMAT_BCD) const;
 
   void setBeeper(bool state) {
     this->m_setMask(1, true, 2);
     this->m_setMask(1, state, 64);
   }
+
+  Display getLight() const { return static_cast<Display>(this->m_getValue(14, 7, 4)); }
 
   bool isFahrenheits() const { return this->m_getValue(10, 4); }
   void setFahrenheits(bool state) { this->m_setMask(10, state, 4); }
@@ -156,6 +169,22 @@ class DisplayToggleData : public FrameData {
   DisplayToggleData() : FrameData({0x41, 0x61, 0x00, 0xFF, 0x02, 0x00, 0x02, 0x00, 0x00, 0x00,
                                    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
                                    0x00, FrameData::m_getRandom()}) { this->appendCRC(); }
+};
+
+// Reports an external room temperature ("Follow Me"). The appliance enables Follow Me by itself,
+// replies with a regular status frame and falls back to its own sensor after about 7 minutes
+// without a new report, so callers must repeat it periodically (like the IR remote does).
+// While Follow Me is active, the indoor temperature in status replies is the reported value,
+// not the appliance's own sensor. Switching the appliance off clears Follow Me.
+// Temperature byte: celsius * 2 + 50 (0.5 °C resolution). One tested unit clamped values to
+// about -9 .. 70 °C and ignored 0xFF.
+class FollowMeData : public FrameData {
+ public:
+  FollowMeData(uint8_t encodedTemp, bool beeper)
+      : FrameData({0x41, static_cast<uint8_t>(beeper ? 0x61 : 0x21), 0x00, 0xFF, 0x01, encodedTemp, 0x00, 0x00, 0x00,
+                   0x00, 0x00, 0x00, 0x00, FrameData::m_getID()}) {
+    this->appendCRC();
+  }
 };
 
 class GetCapabilitiesData : public FrameData {

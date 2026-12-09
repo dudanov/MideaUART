@@ -1,12 +1,40 @@
 #include "Appliance/AirConditioner/AirConditioner.h"
 #include "Helpers/Timer.h"
 #include "Helpers/Log.h"
+#include <cmath>
 
 namespace dudanov {
 namespace midea {
 namespace ac {
 
 static const char *TAG = "AirConditioner";
+
+bool AirConditioner::requestGroup7Power(std::function<void(float)> onData, Handler onError) {
+  if (this->m_group7Pending)
+    return false;
+  this->m_group7Pending = true;
+  FrameData query({0x41, 0x21, 0x01, 0x47, 0x00, 0x01});
+  query.appendCRC();
+  this->m_queueRequest(DEVICE_QUERY, std::move(query),
+    [this](FrameData data) -> ResponseStatus {
+      // The payload includes its CRC, but excludes the outer frame checksum.
+      if (data.size() < 13 || data.data()[0] != 0xC1 || data.data()[1] != 0x21 ||
+          data.data()[2] != 0x01 || data.data()[3] != 0x47 || !data.hasValidCRC())
+        return RESPONSE_WRONG;
+      this->m_group7Power = static_cast<float>(data.data()[10] | (uint16_t(data.data()[11]) << 8));
+      return RESPONSE_OK;
+    },
+    [this, onData]() {
+      const float power = this->m_group7Power;
+      this->m_group7Pending = false;
+      if (onData) onData(power);
+    },
+    [this, onError]() {
+      this->m_group7Pending = false;
+      if (onError) onError();
+    }, 1);
+  return true;
+}
 
 void AirConditioner::m_setup() {
   if (this->m_autoconfStatus != AUTOCONF_DISABLED)
@@ -38,9 +66,23 @@ static bool checkConstraints(const Mode &mode, const Preset &preset) {
   }
 }
 
+template<typename T>
+static void mergeOptional(Optional<T> &dst, const Optional<T> &src) {
+  if (src.hasValue())
+    dst = src;
+}
+
 void AirConditioner::control(const Control &control) {
-  if (this->m_sendControl)
+  if (this->m_sendControl) {
+    mergeOptional(this->m_pendingControl.targetTemp, control.targetTemp);
+    mergeOptional(this->m_pendingControl.mode, control.mode);
+    mergeOptional(this->m_pendingControl.preset, control.preset);
+    mergeOptional(this->m_pendingControl.fanMode, control.fanMode);
+    mergeOptional(this->m_pendingControl.swingMode, control.swingMode);
+    this->m_hasPendingControl = true;
+    LOG_D(TAG, "SET_STATUS(0x40) request in progress. Control deferred...");
     return;
+  }
   StatusData status = this->m_status;
   Mode mode = this->m_mode;
   Preset preset = this->m_preset;
@@ -82,6 +124,9 @@ void AirConditioner::control(const Control &control) {
     this->m_sendControl = true;
     status.setMode(mode);
     status.setPreset(preset);
+    if (this->m_preset == Preset::PRESET_SLEEP && control.preset == Preset::PRESET_NONE) {
+      status.clearPowerSaving();
+    }
     status.setBeeper(this->m_beeper);
     status.appendCRC();
     if (isModeChanged && preset != Preset::PRESET_NONE && preset != Preset::PRESET_SLEEP) {
@@ -109,13 +154,25 @@ void AirConditioner::m_setStatus(StatusData status) {
     // onSuccess
     [this]() {
       this->m_sendControl = false;
+      this->m_processPendingControl();
     },
     // onError
     [this]() {
       LOG_W(TAG, "SET_STATUS(0x40) request failed...");
       this->m_sendControl = false;
+      this->m_processPendingControl();
     }
   );
+}
+
+void AirConditioner::m_processPendingControl() {
+  if (!this->m_hasPendingControl)
+    return;
+  const Control control = std::move(this->m_pendingControl);
+  this->m_pendingControl = Control{};
+  this->m_hasPendingControl = false;
+  LOG_D(TAG, "Applying deferred control...");
+  this->control(control);
 }
 
 void AirConditioner::setPowerState(bool state) {
@@ -135,8 +192,9 @@ void AirConditioner::m_getPowerUsage() {
       const auto status = data.to<StatusData>();
       if (!status.hasPowerInfo())
         return ResponseStatus::RESPONSE_WRONG;
-      if (this->m_powerUsage != status.getPowerUsage()) {
-        this->m_powerUsage = status.getPowerUsage();
+      const float usage = status.getPowerUsage(this->m_powerFormat);
+      if (this->m_powerUsage != usage) {
+        this->m_powerUsage = usage;
         this->sendUpdate();
       }
       return ResponseStatus::RESPONSE_OK;
@@ -190,6 +248,27 @@ void AirConditioner::m_displayToggle() {
   );
 }
 
+void AirConditioner::setFollowMeTemp(float temp) {
+  if (!std::isfinite(temp)) {
+    LOG_W(TAG, "Follow Me temperature is not a number, not sent.");
+    return;
+  }
+  // Encode first (celsius * 2 + 50), then check the byte. The pre-clamp only keeps lround() away from
+  // huge values; anything outside it is out of range after encoding anyway.
+  const long value = std::lround(std::fmax(-1000.0F, std::fmin(temp, 1000.0F)) * 2.0F) + 50;
+  // 0xFF is not a temperature: the appliance ignores it (keeps the previous value).
+  if (value < 0x00 || value > 0xFE) {
+    LOG_W(TAG, "Follow Me temperature out of range, not sent.");
+    return;
+  }
+  FollowMeData data(static_cast<uint8_t>(value), this->m_beeper);
+  LOG_D(TAG, "Enqueuing a FOLLOW_ME(0x41) request...");
+  this->m_queueRequest(FrameType::DEVICE_QUERY, std::move(data),
+    // onData
+    std::bind(&AirConditioner::m_readStatus, this, std::placeholders::_1)
+  );
+}
+
 template<typename T>
 void setProperty(T &property, const T &value, bool &update) {
   if (property != value) {
@@ -203,7 +282,8 @@ ResponseStatus AirConditioner::m_readStatus(FrameData data) {
     return ResponseStatus::RESPONSE_WRONG;
   LOG_D(TAG, "New status data received. Parsing...");
   bool hasUpdate = false;
-  const StatusData newStatus = data.to<StatusData>();
+  // Do not decode the trailing integrity byte as an optional status field.
+  const StatusData newStatus(FrameData(data.data(), data.size() - 1));
   this->m_status.copyStatus(newStatus);
   if (this->m_mode != newStatus.getMode()) {
     hasUpdate = true;
@@ -211,6 +291,7 @@ ResponseStatus AirConditioner::m_readStatus(FrameData data) {
     if (newStatus.getMode() == Mode::MODE_OFF)
       this->m_lastPreset = this->m_preset;
   }
+  setProperty(this->m_light, newStatus.getLight(), hasUpdate);
   setProperty(this->m_preset, newStatus.getPreset(), hasUpdate);
   setProperty(this->m_fanMode, newStatus.getFanMode(), hasUpdate);
   setProperty(this->m_swingMode, newStatus.getSwingMode(), hasUpdate);

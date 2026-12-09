@@ -24,6 +24,10 @@ class AirConditioner : public ApplianceBase {
   void m_setup() override;
   void m_onIdle() override { this->m_getStatus(); }
   void control(const Control &control);
+  // Explicit opt-in query; one transmission, using the configured response timeout.
+  // Returns false if another Group 7 query is already queued or awaiting a reply.
+  // onData receives watts; onError runs if no valid reply arrives before the deadline.
+  bool requestGroup7Power(std::function<void(float)> onData, Handler onError = nullptr);
   void setPowerState(bool state);
   bool getPowerState() const { return this->m_mode != Mode::MODE_OFF; }
   void togglePowerState() { this->setPowerState(this->m_mode == Mode::MODE_OFF); }
@@ -32,17 +36,24 @@ class AirConditioner : public ApplianceBase {
   float getOutdoorTemp() const { return this->m_outdoorTemp; }
   float getIndoorHum() const { return this->m_indoorHumidity; }
   float getPowerUsage() const { return this->m_powerUsage; }
+  void setPowerFormat(PowerFormat format) { this->m_powerFormat = format; }
+  PowerFormat getPowerFormat() const { return this->m_powerFormat; }
   Mode getMode() const { return this->m_mode; }
   SwingMode getSwingMode() const { return this->m_swingMode; }
   FanMode getFanMode() const { return this->m_fanMode; }
   Preset getPreset() const { return this->m_preset; }
+  Display getLight() const { return this->m_light; }
   const Capabilities &getCapabilities() const { return this->m_capabilities; }
   void displayToggle() { this->m_displayToggle(); }
+  /// Report an external room temperature in °C ("Follow Me"). Repeat at least every few minutes.
+  /// While active, getIndoorTemp() returns the reported value, not the appliance's own sensor.
+  void setFollowMeTemp(float temp);
  protected:
   void m_getPowerUsage();
   void m_getCapabilities();
   void m_getStatus();
   void m_setStatus(StatusData status);
+  void m_processPendingControl();
   void m_displayToggle();
   ResponseStatus m_readStatus(FrameData data);
   Capabilities m_capabilities{};
@@ -52,6 +63,8 @@ class AirConditioner : public ApplianceBase {
   float m_outdoorTemp{};
   float m_targetTemp{};
   float m_powerUsage{};
+  PowerFormat m_powerFormat{POWER_FORMAT_BCD};
+  Display m_light{};
   Mode m_mode{Mode::MODE_OFF};
   Preset m_preset{Preset::PRESET_NONE};
   FanMode m_fanMode{FanMode::FAN_AUTO};
@@ -59,6 +72,10 @@ class AirConditioner : public ApplianceBase {
   Preset m_lastPreset{Preset::PRESET_NONE};
   StatusData m_status{};
   bool m_sendControl{};
+  Control m_pendingControl{};
+  bool m_hasPendingControl{};
+  bool m_group7Pending{};
+  float m_group7Power{};
 };
 
 }  // namespace ac

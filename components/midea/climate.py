@@ -44,6 +44,7 @@ DEPENDENCIES = ["climate", "uart"]
 AUTO_LOAD = ["sensor"]
 CONF_POWER_USAGE = "power_usage"
 CONF_COMPRESSOR_POWER = "compressor_power"
+CONF_POWER_FORMAT = "power_format"
 CONF_HUMIDITY_SETPOINT = "humidity_setpoint"
 CONF_DISPLAY_CONTROL = "display_control"
 midea_ac_ns = cg.esphome_ns.namespace("midea").namespace("ac")
@@ -114,6 +115,7 @@ CONFIG_SCHEMA = cv.All(
             ),
             cv.Optional(CONF_BEEPER, default=False): cv.boolean,
             cv.Optional(CONF_AUTOCONF, default=True): cv.boolean,
+            cv.Optional(CONF_POWER_FORMAT, default="BCD"): cv.one_of("BCD", "BINARY", upper=True),
             cv.Optional(CONF_DISPLAY_CONTROL, default="AUTO"): validate_display_control,
             cv.Optional(CONF_SUPPORTED_MODES): cv.ensure_list(validate_modes),
             cv.Optional(CONF_SUPPORTED_SWING_MODES): cv.ensure_list(
@@ -193,6 +195,12 @@ automation.register_apply_action(
     ),
 )
 
+automation.register_apply_action(
+    "midea_ac.follow_me_uart",
+    cv.Schema({cv.Required(CONF_TEMPERATURE): cv.templatable(cv.temperature)}).extend(MIDEA_ACTION_BASE_SCHEMA),
+    automation.ApplyCall("report_follow_me_uart({})", ((CONF_TEMPERATURE, cg.float_),)),
+)
+
 for _name, _call in (
     ("midea_ac.display_toggle", "do_display_toggle()"),
     ("midea_ac.swing_step", "do_swing_step()"),
@@ -225,6 +233,7 @@ async def to_code(config):
         await cg.add_variable(var.set_transmitter, config[CONF_TRANSMITTER_ID])
     cg.add(var.set_beeper_feedback(config[CONF_BEEPER]))
     cg.add(var.set_autoconf(config[CONF_AUTOCONF]))
+    cg.add(var.set_binary_power_format(config[CONF_POWER_FORMAT] == "BINARY"))
     cg.add(var.set_display_control(config[CONF_DISPLAY_CONTROL]))
     cg.add_optional(var.set_supported_modes, config.get(CONF_SUPPORTED_MODES))
     if CONF_SUPPORTED_SWING_MODES in config:
@@ -246,5 +255,5 @@ async def to_code(config):
     cg.add_library(
         name="MideaUART",
         version=None,
-        repository="https://github.com/76cb/MideaUART.git#bc27625425d97a9038f2f4fab3768367948716f9",
+        repository="https://github.com/76cb/MideaUART.git#0536a71eb561b8e3a3da637eb72dc3c2ea2cf960",
     )

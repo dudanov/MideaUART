@@ -16,7 +16,7 @@ Community fork of [dudanov/MideaUART](https://github.com/dudanov/MideaUART). Tha
 - Dimstal / Simando
 - Durastar
 
-Compatible models and available features vary by appliance. Group 7 compressor power has been tested on Durastar DRAW12F1B and reported working on Carrier 40MPHAQ09XA3, both using the SMLIGHT SLWF-01Pro. Group 1–3 diagnostic replies have been captured from the Durastar.
+Compatible models and available features vary by appliance. Group 7 compressor power has been tested on Durastar DRAW12F1B and reported working on Carrier 40MPHAQ09XA3, both using the SMLIGHT SLWF-01Pro. Group 1–3 diagnostic sensors have been tested on the Durastar.
 
 ## Changes from upstream
 
@@ -86,7 +86,7 @@ Each option accepts the standard ESPHome sensor configuration, including `name`,
 
 Groups 1–3 are queried only when their sensors are configured. Polling rotates through enabled groups at 10-second intervals (approximately 30 seconds per group with all three enabled). Invalid or stale readings are cleared, and a group is paused for five minutes after three failed queries.
 
-Group 7 is polled separately every 30 seconds when configured. Available measurements depend on the appliance; current and voltage are reported outdoor-unit values and are not independently calibrated. Fan speed scaling and the meaning of Group 3 speed may vary by model. Compressor power is not necessarily whole-unit electrical consumption. Native cumulative energy and measured indoor humidity are not currently exposed.
+Group 7 is polled separately every 30 seconds when configured. Sensor availability and interpretation depend on the appliance. Current and voltage are reported outdoor-unit values. Compressor power is not necessarily whole-unit electrical consumption. Native cumulative energy and measured indoor humidity are not currently exposed.
 
 ### Additional configuration
 
@@ -117,71 +117,7 @@ midea_ac.query_diagnostic_group:
 
 For reproducible builds, replace `main` in the external component source with a commit SHA.
 
-## Arduino usage
-
-1. Create appliance instance of `dudanov::midea::ac::AirConditioner`.
-2. Set serial stream interface and communication mode to `9600 8N1`.
-3. Add `setup()` and `loop()` methods to the same-named global functions of the project.
-4. Control device via `void control(const Control &control)` with optional parameters.
-5. You may optionally add your callback function for receive state changes notifications.
-
-```cpp
-#include <Arduino.h>
-#include <Appliance/AirConditioner/AirConditioner.h>
-
-using namespace dudanov::midea::ac;
-
-AirConditioner ac;
-
-// Example how can change work mode easily
-static inline void switchMode(Mode mode) {
-  Control control;
-  control.mode = mode;
-  ac.control(control);
-}
-
-// Example how can change mode and temp in same time
-static inline void changeState(Mode mode, float targetTemp) {
-  Control control;
-  control.mode = mode;
-  control.targetTemp = targetTemp;
-  ac.control(control);
-}
-
-// Example how can change power state
-static inline void setPowerState(bool state) {
-  ac.setPowerState(state);
-}
-
-// Example how can change mode to AUTO and set target temp to 25C
-static inline void changeAuto25() {
-  Control control;
-  control.mode = Mode::MODE_AUTO;
-  control.targetTemp = 25.0f;
-  ac.control(control);
-}
-
-// Here you may get new properties states
-void onStateChange() {
-  ac.getTargetTemp();
-  ac.getIndoorTemp();
-  ac.getMode();
-  ac.getPreset();
-  ac.getSwingMode();
-  ac.getFanMode();
-}
-
-void setup() {
-  Serial.begin(9600);     // set serial baudrate to 9600 8N1
-  ac.setStream(&Serial);  // set stream serial interface
-  ac.addOnStateCallback(onStateChange); // add callback
-  ac.setup();
-}
-
-void loop() {
-  ac.loop();
-}
-```
+For standalone Arduino usage, see the [original MideaUART documentation](https://github.com/dudanov/MideaUART#arduino-usage).
 
 ## Credits
 
